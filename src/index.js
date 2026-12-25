@@ -70,7 +70,7 @@ async function handle(req, env, ctx) {
     const token = A.rand(24);
     await DB.prepare(`INSERT INTO orders(token,user_id,email,lang,package_id,title,price,created) VALUES(?,?,?,?,?,?,?,?)`).bind(token, u.id, email, l, p.id, `${p.game} – ${p.name}`, p.price, D.now()).run();
     const o = url.origin;
-    wait(A.mail(env, email, T('ERO UC siparişin alındı', 'Your ERO UC order'), T(`Siparişin: ${o}${V.link(l, 'order', token)}\n\nHesabın bu e-postayla açık. Şifre belirlemek için: ${o}${V.link(l, 'reset')}`, `Your order: ${o}${V.link(l, 'order', token)}\n\nYour account uses this email. Set a password: ${o}${V.link(l, 'reset')}`)));
+    wait(A.mail(env, email, T('ERO HUB siparişin alındı', 'Your ERO HUB order'), T(`Siparişin: ${o}${V.link(l, 'order', token)}\n\nHesabın bu e-postayla açık. Şifre belirlemek için: ${o}${V.link(l, 'reset')}`, `Your order: ${o}${V.link(l, 'order', token)}\n\nYour account uses this email. Set a password: ${o}${V.link(l, 'reset')}`)));
     return go(V.link(l, 'order', token));
   }
   const key = Object.keys(V.PATHS).find(k => V.PATHS[k][l === 'en' ? 1 : 0] === (seg[1] || ''));
@@ -110,7 +110,7 @@ async function handle(req, env, ctx) {
       if (!d.has('code')) {
         if (!await D.limit(DB, 'code:' + ip, 8, 3600) || !await D.limit(DB, 'codee:' + e, 4, 3600)) return page(V.codeAsk(c, key, slow), 429);
         const code = await A.makeCode(DB, e);
-        const sent = await A.mail(env, e, T('ERO UC doğrulama kodun', 'Your ERO UC code'), T(`Kodun: ${code}\n10 dakika geçerli. Sen istemediysen bu e-postayı yok say.`, `Your code: ${code}\nValid for 10 minutes. Ignore this email if you did not request it.`));
+        const sent = await A.mail(env, e, T('ERO HUB doğrulama kodun', 'Your ERO HUB code'), T(`Kodun: ${code}\n10 dakika geçerli. Sen istemediysen bu e-postayı yok say.`, `Your code: ${code}\nValid for 10 minutes. Ignore this email if you did not request it.`));
         return sent ? page(V.codeEnter(c, key, e)) : page(V.codeAsk(c, key, T('E-posta gönderilemedi. Biraz sonra tekrar dene.', 'Email could not be sent. Try again later.')), 503);
       }
       if (!await D.limit(DB, 'use:' + ip, 30, 3600)) return page(V.codeEnter(c, key, e, slow), 429);
