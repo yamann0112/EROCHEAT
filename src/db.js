@@ -1,4 +1,4 @@
-const VERSION = '1';
+const VERSION = '2';
 const TABLES = [
 `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT DEFAULT '', pass_hash TEXT, pass_salt TEXT, google_sub TEXT, blocked INTEGER DEFAULT 0, created INTEGER NOT NULL)`,
@@ -14,6 +14,9 @@ const TABLES = [
 `CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY, tr TEXT NOT NULL, en TEXT NOT NULL, created INTEGER NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, closed INTEGER DEFAULT 0, created INTEGER NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS images(id INTEGER PRIMARY KEY, data TEXT NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, hash TEXT UNIQUE NOT NULL, user_id INTEGER, email TEXT, lang TEXT NOT NULL, status TEXT DEFAULT 'ai', unread INTEGER DEFAULT 0, updated INTEGER NOT NULL, seen INTEGER NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, who TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)`,
+`CREATE INDEX IF NOT EXISTS msgs_chat ON msgs(chat_id, id)`,
 ];
 // Başlangıç kataloğu: fiyat ve stok BOŞ. Admin panelinden doldurulur.
 const SEED = [
@@ -31,7 +34,7 @@ export async function init(DB) {
   if (v?.value !== VERSION) {
     await DB.batch(TABLES.map(s => DB.prepare(s)));
     const t = now(), q = [];
-    SEED.forEach(([slug, name, art, plat, pop, packs], i) => {
+    if (!v) SEED.forEach(([slug, name, art, plat, pop, packs], i) => {
       q.push(DB.prepare(`INSERT OR IGNORE INTO games(id,slug,name,art,platforms,popular,updated) VALUES(?,?,?,?,?,?,?)`).bind(i + 1, slug, name, art, plat, pop, t));
       packs.forEach((p, j) => q.push(DB.prepare(`INSERT OR IGNORE INTO packages(id,game_id,name) VALUES(?,?,?)`).bind(i * 10 + j + 1, i + 1, p)));
     });

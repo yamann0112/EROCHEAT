@@ -2,6 +2,7 @@ import * as D from './db.js';
 import * as A from './auth.js';
 import * as V from './views.js';
 import { adminGet, adminPost } from './admin.js';
+import { chatApi, adminChatApi } from './chat.js';
 const HEAD = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Strict-Transport-Security': 'max-age=31536000', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" };
 const page = (b, status = 200) => new Response(b, { status, headers: HEAD });
 const go = (l, ck) => { const h = new Headers({ Location: l }); if (ck) h.append('Set-Cookie', ck); return new Response(null, { status: 303, headers: h }); };
@@ -26,14 +27,18 @@ async function handle(req, env, ctx) {
     return text(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${e.flatMap(([k, s, u]) => ['tr', 'en'].map(l => `<url><loc>${a(l, k, s)}</loc>${u ? `<lastmod>${new Date(u * 1000).toISOString()}</lastmod>` : ''}${['tr', 'en'].map(x => `<xhtml:link rel="alternate" hreflang="${x}" href="${a(x, k, s)}"/>`).join('')}</url>`)).join('')}</urlset>`, 'application/xml');
   }
   if (path === '/api/status') { const l = url.searchParams.get('l') === 'en' ? 'en' : 'tr'; return Response.json((await D.listGames(DB)).map(g => ({ id: g.id, s: g.status, t: V.statusText(g.status, l) })), { headers: { 'Cache-Control': 'no-store' } }); }
+  // Yalnızca gerçekten teslim edilmiş siparişler; isim ve e-posta paylaşılmaz.
+  if (path === '/api/recent') return Response.json((await DB.prepare(`SELECT title, created FROM orders WHERE status='delivered' AND created>? ORDER BY id DESC LIMIT 5`).bind(D.now() - 604800).all()).results.map(o => ({ t: o.title, m: Math.max(1, Math.round((D.now() - o.created) / 60)) })), { headers: { 'Cache-Control': 'no-store' } });
   if (/^\/img\/\d+$/.test(path)) {
     const r = await DB.prepare(`SELECT data FROM images WHERE id=?`).bind(+path.slice(5)).first();
     return r ? new Response(Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } }) : new Response('', { status: 404 });
   }
   const user = await A.currentUser(DB, env, req), ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (path === '/api/chat') return chatApi(DB, env, req, url, user, ip, wait);
   if (path === '/admin' || path.startsWith('/admin/')) {
     if (!user) return go('/tr/giris');
     if (!user.admin) return new Response('Yetkin yok', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (path === '/admin/api/sohbet') return adminChatApi(DB, url);
     const [, , tab = '', id] = path.split('/');
     if (post) return adminPost(DB, env, tab, await req.formData(), url, wait);
     const b = await adminGet(DB, tab, id, url);
