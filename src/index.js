@@ -2,7 +2,8 @@ import * as D from './db.js';
 import * as A from './auth.js';
 import * as V from './views.js';
 import { adminGet, adminPost } from './admin.js';
-import { chatApi, adminChatApi } from './chat.js';
+import { chatApi, adminChatApi, adminFile } from './chat.js';
+import { hit, live } from './hits.js';
 const HEAD = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Strict-Transport-Security': 'max-age=31536000', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" };
 const page = (b, status = 200) => new Response(b, { status, headers: HEAD });
 const go = (l, ck) => { const h = new Headers({ Location: l }); if (ck) h.append('Set-Cookie', ck); return new Response(null, { status: 303, headers: h }); };
@@ -34,10 +35,12 @@ async function handle(req, env, ctx) {
     return r ? new Response(Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } }) : new Response('', { status: 404 });
   }
   const user = await A.currentUser(DB, env, req), ip = req.headers.get('CF-Connecting-IP') || 'local';
-  if (path === '/api/chat') return chatApi(DB, env, req, url, user, ip, wait);
+  if (path === '/api/chat' || path === '/api/chat/dosya') return chatApi(DB, env, req, url, user, ip, wait);
   if (path === '/admin' || path.startsWith('/admin/')) {
     if (!user) return go('/tr/giris');
     if (!user.admin) return new Response('Yetkin yok', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (path === '/admin/api/dosya') return adminFile(DB, req, url);
+    if (path === '/admin/api/canli') return Response.json(await live(DB), { headers: { 'Cache-Control': 'no-store' } });
     if (path === '/admin/api/sohbet') return adminChatApi(DB, url);
     const [, , tab = '', id] = path.split('/');
     if (post) return adminPost(DB, env, tab, await req.formData(), url, wait);
@@ -80,11 +83,12 @@ async function handle(req, env, ctx) {
   }
   const key = Object.keys(V.PATHS).find(k => V.PATHS[k][l === 'en' ? 1 : 0] === (seg[1] || ''));
   if (!key || seg.length > 3 || (seg[2] && !['games', 'order'].includes(key))) return nf();
+  if (!post && !user?.admin && !['order', 'account'].includes(key)) wait(hit(DB, req, url, path, set, ip));
   if (post && !['login', 'register', 'reset', 'support'].includes(key)) return new Response('Method not allowed', { status: 405 });
   switch (key) {
     case 'home': {
       c.games = await D.listGames(DB);
-      c.stats = await DB.prepare(`SELECT (SELECT COUNT(*) FROM users) users,(SELECT COUNT(*) FROM orders WHERE status='delivered') orders,(SELECT COUNT(*) FROM stock WHERE order_id IS NULL) codes`).first();
+      if (user?.admin) c.stats = await DB.prepare(`SELECT (SELECT COUNT(*) FROM users) users,(SELECT COUNT(*) FROM orders WHERE status='delivered') orders,(SELECT COUNT(*) FROM stock WHERE order_id IS NULL) codes`).first();
       return page(V.home(c));
     }
     case 'games': {
