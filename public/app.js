@@ -32,6 +32,17 @@
       setTimeout(() => { d.remove(); setTimeout(show, 20000); }, 6000);
     }; setTimeout(show, 5000);
   })();
+  const feed = $('[data-feed]')[0];
+  if (feed) {
+    const on = $('[data-online]')[0], ago = s => s < 60 ? 'şimdi' : s < 3600 ? Math.floor(s / 60) + ' dk önce' : s < 86400 ? Math.floor(s / 3600) + ' sa önce' : Math.floor(s / 86400) + ' gün önce'; let top = 0;
+    const load = async () => { if (document.hidden) return; try {
+      const r = await (await fetch('/admin/api/canli')).json(); on.textContent = r.n; feed.textContent = '';
+      if (!r.f.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Henüz ziyaret yok. Biri siteyi açınca burada görünür.'; feed.append(p); }
+      r.f.forEach(x => { const d = document.createElement('div'), g = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), t = document.createElement('small'); d.className = 'it' + (top && x.id > top ? ' nw1' : ''); g.className = 'gr'; b.textContent = x.p === '/tr' ? 'Ana sayfa' : x.p; s.textContent = [x.d, x.c, x.r && x.r + ' üzerinden'].filter(Boolean).join(' · '); t.textContent = ago(x.a); g.append(b, s); d.append(g, t); feed.append(d); });
+      top = r.f[0]?.id || top;
+    } catch {} };
+    load(); setInterval(load, 10000);
+  }
   // Yönetim: yeni sohbet mesajı bildirimi
   if ($('.ad').length) {
     const say = $('[data-chatn]')[0], box = $('[data-chat]')[0], nb = $('[data-notify]')[0], tt = document.title; let seen = 0;
@@ -39,7 +50,11 @@
     const beep = () => { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .18); } catch {} };
     const chk = async () => { try { const r = await (await fetch('/admin/api/sohbet')).json(); say.hidden = !r.n; say.textContent = r.n || ''; document.title = (r.n ? `(${r.n}) ` : '') + tt; let old = 0; try { old = +localStorage.chatu || 0; } catch {} if (r.n && r.u > Math.max(seen, old)) { seen = r.u; try { localStorage.chatu = r.u; } catch {} beep(); if ('Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('ERO HUB canlı destek', { body: 'Bir müşteri cevap bekliyor.', icon: '/favicon.svg', tag: 'chat' }); n.onclick = () => { focus(); location.href = '/admin/sohbet'; }; } catch {} } } } catch {} };
     chk(); setInterval(chk, 15000);
-    if (box) { let l = +box.dataset.last; box.scrollTop = box.scrollHeight; setInterval(async () => { if (document.hidden) return; try { const r = await (await fetch(`/admin/api/sohbet?id=${box.dataset.chat}&after=${l}`)).json(); r.m.forEach(x => { l = x.id; const d = document.createElement('div'); d.className = 'cm ' + x.who; d.textContent = x.body; box.append(d); box.scrollTop = box.scrollHeight; }); } catch {} }, 4000); }
+    if (box) { let l = +box.dataset.last; const cid = box.dataset.chat, U = (id, i) => `/admin/api/dosya?c=${cid}&id=${id}&i=${i}`, fill = (d, w, t) => { d.textContent = ''; if (w === 'uf' || w === 'af') EroDosya.show(d, t, U); else EroDosya.text(d, t, w); };
+      const put = x => { const d = document.createElement('div'); d.className = 'cm ' + (x.who === 'uf' ? 'u' : x.who === 'af' ? 'a' : x.who); fill(d, x.who, x.body); box.append(d); box.scrollTop = box.scrollHeight; };
+      $('.cm', box).forEach(d => fill(d, d.dataset.w, d.textContent));
+      const fi = $('[data-cfile]')[0]; if (fi) { fi.accept = EroDosya.accept; fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; const p = document.createElement('div'); p.className = 'cm s'; p.textContent = 'Gönderiliyor...'; box.append(p); box.scrollTop = box.scrollHeight; try { await EroDosya.send(f, async d => (await fetch('/admin/api/dosya?c=' + cid, { method: 'POST', body: JSON.stringify(d) })).json(), async (id, i, b) => (await fetch(U(id, i), { method: 'POST', body: b })).json(), n => { p.textContent = 'Gönderiliyor %' + n; }); p.remove(); } catch (e) { p.textContent = e.message; } }; }
+      box.scrollTop = box.scrollHeight; setInterval(async () => { if (document.hidden) return; try { const r = await (await fetch(`/admin/api/sohbet?id=${box.dataset.chat}&after=${l}`)).json(); r.m.forEach(x => { l = x.id; put(x); }); } catch {} }, 4000); }
   }
   const bell = $('.bell')[0];
   if (bell) { let s = 0; try { s = +localStorage.seen || 0; } catch {} if (+bell.dataset.last > s) bell.classList.add('new'); bell.addEventListener('toggle', () => { bell.classList.remove('new'); try { localStorage.seen = bell.dataset.last; } catch {} }); }
