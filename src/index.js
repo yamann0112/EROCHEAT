@@ -4,6 +4,7 @@ import * as V from './views.js';
 import { adminGet, adminPost } from './admin.js';
 import { chatApi, adminChatApi, adminFile } from './chat.js';
 import { hit, live } from './hits.js';
+import { GUIDES } from './rehber.js';
 const HEAD = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Strict-Transport-Security': 'max-age=31536000', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" };
 const page = (b, status = 200) => new Response(b, { status, headers: HEAD });
 const go = (l, ck) => { const h = new Headers({ Location: l }); if (ck) h.append('Set-Cookie', ck); return new Response(null, { status: 303, headers: h }); };
@@ -23,7 +24,7 @@ async function handle(req, env, ctx) {
   if (path === '/robots.txt') return text(`User-agent: *\nDisallow: /admin\nDisallow: /auth/\nSitemap: ${url.origin}/sitemap.xml\n`, 'text/plain');
   await D.init(DB);
   if (path === '/sitemap.xml') {
-    const g = await D.listGames(DB), e = [...['home', 'games', 'status', 'support', 'faq', 'privacy'].map(k => [k, '']), ...g.map(x => ['games', x.slug, x.updated])];
+    const g = await D.listGames(DB), e = [...['home', 'games', 'status', 'support', 'faq', 'guides', 'privacy'].map(k => [k, '']), ...Object.keys(GUIDES).map(k => ['guides', k]), ...g.map(x => ['games', x.slug, x.updated])];
     const a = (l, k, s) => url.origin + V.link(l, k, s);
     return text(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${e.flatMap(([k, s, u]) => ['tr', 'en'].map(l => `<url><loc>${a(l, k, s)}</loc>${u ? `<lastmod>${new Date(u * 1000).toISOString()}</lastmod>` : ''}${['tr', 'en'].map(x => `<xhtml:link rel="alternate" hreflang="${x}" href="${a(x, k, s)}"/>`).join('')}</url>`)).join('')}</urlset>`, 'application/xml');
   }
@@ -82,7 +83,7 @@ async function handle(req, env, ctx) {
     return go(V.link(l, 'order', token));
   }
   const key = Object.keys(V.PATHS).find(k => V.PATHS[k][l === 'en' ? 1 : 0] === (seg[1] || ''));
-  if (!key || seg.length > 3 || (seg[2] && !['games', 'order'].includes(key))) return nf();
+  if (!key || seg.length > 3 || (seg[2] && !['games', 'order', 'guides'].includes(key))) return nf();
   if (!post && !user?.admin && !['order', 'account'].includes(key)) wait(hit(DB, req, url, path, set, ip));
   if (post && !['login', 'register', 'reset', 'support'].includes(key)) return new Response('Method not allowed', { status: 405 });
   switch (key) {
@@ -97,6 +98,7 @@ async function handle(req, env, ctx) {
     }
     case 'status': c.games = await D.listGames(DB); return page(V.statusPage(c));
     case 'faq': return page(V.faqPage(c));
+    case 'guides': return !seg[2] ? page(V.guidesPage(c)) : Object.hasOwn(GUIDES, seg[2]) ? page(V.guidePage(c, seg[2])) : nf();
     case 'privacy': return page(V.privacyPage(c));
     case 'support': {
       if (!post) return page(V.supportPage(c));
